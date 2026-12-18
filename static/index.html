@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini RAG</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231f4d4a'/></svg>">
+<style>
+:root{--bg:#f3f5f4;--panel:#fff;--ink:#16211f;--mute:#5d6b68;--line:#d5dcda;--brand:#1f4d4a;--brand-ink:#fff;--mark:#ffe58a;--err:#9b2c2c}
+@media (prefers-color-scheme:dark){:root{--bg:#10171a;--panel:#182125;--ink:#e6eeec;--mute:#93a3a0;--line:#2b3a3e;--brand:#7fc4bb;--brand-ink:#0b1412;--mark:#5a4b12;--err:#f19a9a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Serif 4",Georgia,serif}
+main{max-width:920px;margin:0 auto;padding:28px 16px 64px;display:grid;gap:20px}
+h1{font:600 1.6rem/1.2 system-ui,sans-serif;margin:0}
+h2{font:600 1rem/1.3 system-ui,sans-serif;margin:0 0 10px}
+p.sub{color:var(--mute);margin:4px 0 0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+textarea,input[type=text]{width:100%;font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:4px;padding:10px}
+textarea{min-height:150px;resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+button{font:600 .95rem system-ui,sans-serif;background:var(--brand);color:var(--brand-ink);border:0;border-radius:4px;padding:10px 16px;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.status{font:.9rem system-ui,sans-serif;color:var(--mute)}
+.status.err{color:var(--err)}
+.answer{white-space:pre-wrap;font-size:1.05rem}
+cite{font:600 .8rem system-ui,sans-serif;font-style:normal;background:var(--mark);border-radius:3px;padding:0 4px;text-decoration:none;color:inherit}
+.src{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.src small{display:block;font:.8rem system-ui,sans-serif;color:var(--mute);margin-bottom:4px}
+.src.hl{outline:2px solid var(--brand);outline-offset:4px}
+.src p{margin:0;font-size:.92rem;max-height:7.5em;overflow:auto}
+.meta{display:flex;gap:16px;flex-wrap:wrap;font:.85rem system-ui,sans-serif;color:var(--mute);margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Mini RAG</h1><p class="sub">Add text, then ask questions. Answers cite the passages they came from.</p></header>
+
+  <section class="panel" aria-labelledby="h-add">
+    <h2 id="h-add">1. Add text</h2>
+    <label for="title" class="status">Title</label>
+    <input id="title" type="text" value="My notes" maxlength="200">
+    <label for="text" class="status">Paste text</label>
+    <textarea id="text" placeholder="Paste at least a few sentences…"></textarea>
+    <div class="row">
+      <button id="add">Index text</button>
+      <input id="file" type="file" accept=".txt,.md,text/plain,text/markdown" aria-label="Upload a .txt or .md file">
+      <span id="add-status" class="status" role="status"></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-ask">
+    <h2 id="h-ask">2. Ask a question</h2>
+    <input id="q" type="text" placeholder="What does the text say about…?" maxlength="1000">
+    <div class="row"><button id="ask">Ask</button><span id="ask-status" class="status" role="status"></span></div>
+  </section>
+
+  <section id="out" class="panel" hidden aria-live="polite"></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path,opts){
+  const r=await fetch(path,opts); let d={};
+  try{d=await r.json()}catch{}
+  if(!r.ok) throw new Error(d.error||d.detail?.[0]?.msg||d.detail||('Request failed ('+r.status+')'));
+  return d;
+}
+function busy(btn,el,msg){btn.disabled=true;el.className='status';el.textContent=msg}
+function done(btn,el,msg,err){btn.disabled=false;el.className='status'+(err?' err':'');el.textContent=msg}
+
+$('add').onclick=async()=>{
+  busy($('add'),$('add-status'),'Indexing…');
+  try{
+    const d=await api('/api/ingest',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:$('text').value,title:$('title').value||'Pasted text'})});
+    done($('add'),$('add-status'),`Indexed ${d.chunks} chunk${d.chunks===1?'':'s'} in ${d.ms} ms.`);
+  }catch(e){done($('add'),$('add-status'),e.message,true)}
+};
+$('file').onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  busy($('add'),$('add-status'),'Uploading…');
+  const fd=new FormData(); fd.append('file',f); fd.append('title',$('title').value===''?f.name:$('title').value);
+  try{const d=await api('/api/upload',{method:'POST',body:fd});
+    done($('add'),$('add-status'),`Indexed ${d.chunks} chunk(s) from ${f.name} in ${d.ms} ms.`);
+  }catch(err){done($('add'),$('add-status'),err.message,true)}
+  e.target.value='';
+};
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')$('ask').click()});
+$('ask').onclick=async()=>{
+  busy($('ask'),$('ask-status'),'Searching, reranking, answering…');
+  try{
+    const d=await api('/api/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:$('q').value})});
+    render(d); done($('ask'),$('ask-status'),'');
+  }catch(e){$('out').hidden=true;done($('ask'),$('ask-status'),e.message,true)}
+};
+function render(d){
+  const o=$('out'); o.hidden=false;
+  if(d.no_answer){o.innerHTML=`<h2>No answer found</h2><p class="answer">${esc(d.reason||'')}</p>`;return}
+  const ans=esc(d.answer).replace(/\[(\d+)\]/g,(m,n)=>`<cite><a href="#s${n}" style="color:inherit;text-decoration:none" data-n="${n}">[${n}]</a></cite>`);
+  const t=d.timings,k=d.tokens;
+  o.innerHTML=`<h2>Answer</h2><div class="answer">${ans}</div>
+   <div class="meta"><span>Total ${t.total_ms} ms</span><span>embed ${t.embed_ms} · retrieve ${t.retrieve_ms} · rerank ${t.rerank_ms} · LLM ${t.llm_ms} ms</span>
+   <span>${k.prompt} prompt + ${k.completion} completion tokens</span><span>≈ $${d.cost_usd_est} (rough)</span></div>
+   <h2 style="margin-top:18px">Sources</h2>`+d.sources.map(s=>
+   `<div class="src" id="s${s.n}"><small>[${s.n}] ${esc(s.title)} · section “${esc(s.section)}” · chunk ${s.position} · rerank score ${s.score}</small><p>${esc(s.text)}</p></div>`).join('');
+  o.querySelectorAll('a[data-n]').forEach(a=>a.onclick=ev=>{ev.preventDefault();const el=$('s'+a.dataset.n);el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.add('hl');setTimeout(()=>el.classList.remove('hl'),1600)});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+[
+ {"q":"How long do I have to return an unused bicycle?","expect":["30 days"],"answerable":true},
+ {"q":"How long is the warranty on e-bike batteries?","expect":["3 years","500"],"answerable":true},
+ {"q":"What torque should I use for the stem bolts?","expect":["5 Nm"],"answerable":true},
+ {"q":"What hours is support open?","expect":["9am","6pm"],"answerable":true},
+ {"q":"Do Aurora bikes come with free lifetime tire replacement?","expect":[],"answerable":false}
+]
