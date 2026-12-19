@@ -2,7 +2,7 @@
 
 Paste or upload text, it is chunked, embedded and stored in a hosted vector DB. Questions are answered by an LLM using only retrieved passages, with inline `[n]` citations that map to source snippets.
 
-**Live URL:** `<ADD AFTER DEPLOY>`  
+**Live URL:** `<https://mini-rag-u3kl.onrender.com>`  
 **Resume:** `<https://drive.google.com/drive/folders/1fHe3VMT_7bYVwzXNxP1xN3OSBWnxC5Yo>`  
 **Author:** `<Rishabh ALok Vashishth>`
 
