@@ -29,7 +29,7 @@ flowchart LR
 | Vector DB | Pinecone serverless (free Starter) | hosted, metadata, cosine, namespaces |
 | Embeddings | Cohere `embed-english-v3.0` (1024-d) | separate document/query input types |
 | Reranker | Cohere `rerank-english-v3.0` | scores also drive no-answer gating |
-| LLM | Groq `llama-3.3-70b-versatile` | fast free tier |
+| LLM | Groq `openai/gpt-oss-120b` | fast free tier |
 | Host | Render free (Docker) | health check at `/api/health` |
 
 ## Index config / schema
